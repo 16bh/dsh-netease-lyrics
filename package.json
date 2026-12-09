@@ -1,23 +1,55 @@
 {
   "name": "dsh-netease-lyrics",
   "version": "0.1.0",
-  "private": true,
-  "description": "在 DSH 底栏显示网易云音乐的同步歌词。",
+  "description": "在 DSH 底栏显示网易云音乐的同步歌词",
   "type": "module",
+  "license": "MIT",
+  "author": "16bh",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "netease",
+    "lyrics",
+    "macos"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/16bh/dsh-netease-lyrics.git"
+  },
+  "homepage": "https://github.com/16bh/dsh-netease-lyrics#readme",
+  "bugs": {
+    "url": "https://github.com/16bh/dsh-netease-lyrics/issues"
+  },
+  "engines": {
+    "dsh": ">=0.2.2-rc.5"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "engines": { "dsh": ">=0.2.2-rc.5" },
-  "files": ["index.js", "client.js", "heart.js", "cordis.patch.yml", "locale/*.json", "docs", "icon.svg"],
+  "files": [
+    "index.js",
+    "client.js",
+    "heart.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.en.md"
+  ],
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": ["@deepseek-ai/dsh-client-ui-layout"]
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-layout"
+      ]
     }
   }
 }
