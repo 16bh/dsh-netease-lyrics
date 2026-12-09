@@ -2,6 +2,8 @@
 
 在 DeepSeek Harness 底栏中央显示网易云音乐当前曲目的同步歌词。每到下一句就向上切换，暂停时保留当前歌词。没有同步歌词时显示歌名。
 
+底栏左侧提供上一首、播放或暂停、下一首和红心。红心通过 macOS 辅助功能操作网易云音乐的「控制」菜单，使用前在「系统设置 → 隐私与安全性 → 辅助功能」允许 DeepSeek Harness。
+
 要求 macOS 和 DeepSeek Harness 0.2.2-rc.5 或以上。需要网易云音乐桌面版，并安装 Homebrew 的 `media-control`。
 
 ```sh

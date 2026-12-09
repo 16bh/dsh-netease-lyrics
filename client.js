@@ -1,10 +1,29 @@
 window.__ModuleLoader__.load({
   id: 'dsh-netease-lyrics',
   factory(require) {
-    const { createElement: h, useEffect, useState } = require('react')
+    const { Fragment, createElement: h, useEffect, useRef, useState } = require('react')
     const { createPortal } = require('react-dom')
     const route = '/dsh-netease-lyrics/api/playback'
     const bottom = '[data-shell-bottom]'
+    const headers = { 'x-dsh-netease-lyrics': '1' }
+    const icons = {
+      previous: 'M5 5v14m14-14-10 7 10 7Z',
+      play: 'M8 5 19 12 8 19Z',
+      pause: 'M9 5v14m6-14v14',
+      next: 'M19 5v14M5 5l10 7-10 7Z',
+      heart: 'M20.8 8.7c0 4.1-8.8 9.6-8.8 9.6S3.2 12.8 3.2 8.7a4.6 4.6 0 0 1 8.8-1.8 4.6 4.6 0 0 1 8.8 1.8Z',
+    }
+
+    function controlButton(icon, label, handler, disabled, pressed) {
+      return h('button', {
+        type: 'button', className: 'dsh-netease-control', title: label,
+        'aria-label': label, 'aria-pressed': pressed, onClick: handler, disabled,
+      }, h('svg', {
+        width: 15, height: 15, viewBox: '0 0 24 24', fill: pressed ? 'currentColor' : 'none',
+        stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
+        'aria-hidden': true,
+      }, h('path', { d: icons[icon] })))
+    }
 
     function activeLine(track, lines) {
       const elapsed = track.position + Math.max(0, Date.now() - track.sampledAt) * track.rate
@@ -24,6 +43,9 @@ window.__ModuleLoader__.load({
       const [target, setTarget] = useState(() => document.querySelector(bottom))
       const [playback, setPlayback] = useState(null)
       const [, setTick] = useState(0)
+      const [busy, setBusy] = useState(false)
+      const [notice, setNotice] = useState('')
+      const actionPending = useRef(false)
 
       useEffect(() => {
         const slot = document.querySelector('[data-shell-overlay]')
@@ -43,7 +65,7 @@ window.__ModuleLoader__.load({
           refreshing = true
           try {
             const response = await fetch(new URL(route, document.baseURI), {
-              headers: { 'x-dsh-netease-lyrics': '1' },
+              headers,
               signal: controller.signal,
             })
             if (!response.ok) throw new Error('Playback request failed')
@@ -74,13 +96,71 @@ window.__ModuleLoader__.load({
         return () => window.clearTimeout(timer)
       }, [line?.key, nextIn])
 
+      useEffect(() => {
+        if (!notice) return
+        const timer = window.setTimeout(() => setNotice(''), 2500)
+        return () => window.clearTimeout(timer)
+      }, [notice])
+
+      async function command(action) {
+        if (actionPending.current || !track?.itemId) return
+        actionPending.current = true
+        setBusy(true)
+        setNotice('')
+        try {
+          const url = new URL(route, document.baseURI)
+          url.search = new URLSearchParams({ action, item: track.itemId })
+          const response = await fetch(url, { method: 'POST', headers, signal: AbortSignal.timeout(8000) })
+          const result = await response.json()
+          if (!response.ok) {
+            const messages = {
+              'track-changed': '歌曲已切换',
+              'permission-required': '红心需要辅助功能权限',
+              'heart-unconfirmed': '暂时无法确认红心状态',
+            }
+            setNotice(messages[result.error] ?? '网易云音乐操作失败')
+            return
+          }
+          if (result.heart) {
+            setPlayback(current => current?.track?.itemId === track.itemId
+              ? { ...current, heart: result.heart } : current)
+          }
+        } catch {
+          setNotice('网易云音乐操作失败')
+        } finally {
+          actionPending.current = false
+          setBusy(false)
+        }
+      }
+
       if (!target || !line) return null
       const label = [track.title, track.artist].filter(Boolean).join(' · ')
-      return createPortal(h('div', {
+      const can = capability => !busy && track.itemId && track.commands?.includes(capability)
+      const playing = track.rate > 0
+      const heart = playback.heart
+      const liked = heart === 'liked'
+      const heartLabel = {
+        liked: '取消红心',
+        unliked: '添加红心',
+        'permission-required': '红心需要辅助功能权限',
+        checking: '正在读取红心状态',
+      }[heart] ?? '当前歌曲的红心不可用'
+      const controls = h('div', { className: 'dsh-netease-controls', role: 'group', 'aria-label': '网易云播放控制' },
+        controlButton('previous', '上一首', () => command('previous'), !can('PreviousTrack')),
+        controlButton(playing ? 'pause' : 'play', playing ? '暂停' : '播放',
+          () => command(playing ? 'pause' : 'play'), !can(playing ? 'Pause' : 'Play')),
+        controlButton('next', '下一首', () => command('next'), !can('NextTrack')),
+        controlButton('heart', heartLabel, () => command(liked ? 'unlike' : 'like'),
+          busy || !track.itemId || (heart !== 'liked' && heart !== 'unliked'), liked),
+      )
+      const lyric = h('div', {
         className: 'dsh-netease-lyrics',
         'aria-label': '网易云音乐歌词',
         title: label + '\n' + line.text,
-      }, h('span', { key: line.key, className: 'dsh-netease-lyrics-line' }, line.text)), target)
+      }, notice
+        ? h('span', { role: 'status' }, notice)
+        : h('span', { key: line.key, className: 'dsh-netease-lyrics-line' }, line.text))
+      return createPortal(h(Fragment, null, controls, lyric), target)
     }
 
     return {
@@ -89,16 +169,27 @@ window.__ModuleLoader__.load({
         const style = document.createElement('style')
         style.textContent = [
           '[data-shell-bottom]:has(> .dsh-netease-lyrics) {',
-          '  display: grid; grid-template-columns: 1fr minmax(0, 640px) 1fr; align-items: center;',
-          '  border-top: 1px solid var(--dsw-alias-border-l2);',
-          '}',
-          '[data-shell-bottom]:has(> .dsh-netease-lyrics):has(.dsh-btb-bar) {',
+          '  display: grid; align-items: center;',
           '  grid-template-columns: minmax(0, 1fr) minmax(0, min(50%, 640px)) minmax(0, 1fr);',
+          '  border-top: 1px solid var(--dsw-alias-border-l2);',
           '}',
           "[data-shell-bottom]:has(> .dsh-netease-lyrics) > :has(.dsh-btb-bar),",
           "[data-shell-bottom]:has(> .dsh-netease-lyrics) .dsh-btb-bar {",
           '  grid-area: 1 / 3; min-width: 0; border-top: 0; background: transparent;',
           '}',
+          '.dsh-netease-controls {',
+          '  grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center;',
+          '  gap: 2px; min-width: 0; padding-inline: 8px 2px;',
+          '}',
+          '.dsh-netease-control {',
+          '  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;',
+          '  border: 0; border-radius: 4px; background: transparent;',
+          '  color: var(--dsw-alias-label-secondary); cursor: pointer;',
+          '}',
+          '.dsh-netease-control:hover:enabled { background: var(--dsw-alias-interactive-bg-hover); }',
+          '.dsh-netease-control:focus-visible { outline: 1px solid var(--dsw-focus-ring-color); }',
+          '.dsh-netease-control[aria-pressed="true"] { color: var(--dsw-alias-state-error-primary); }',
+          '.dsh-netease-control:disabled { opacity: 0.45; cursor: default; }',
           '.dsh-netease-lyrics {',
           '  grid-area: 1 / 2; min-width: 0; height: 24px; padding: 0 12px; box-sizing: border-box;',
           '  overflow: hidden; text-align: center; white-space: nowrap;',

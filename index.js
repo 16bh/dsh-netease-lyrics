@@ -1,6 +1,9 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createInterface } from 'node:readline'
+import { setTimeout } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 
 export const name = 'dsh-netease-lyrics'
 export const inject = ['webServer', 'connection']
@@ -9,6 +12,16 @@ const route = '/dsh-netease-lyrics/api/playback'
 const bundleId = 'com.netease.163music'
 const retryDelay = 15_000
 const origin = 'https://music.163.com'
+const exec = promisify(execFile)
+const mediaControl = ['/opt/homebrew/bin/media-control', '/usr/local/bin/media-control'].find(existsSync) ?? 'media-control'
+const heartScript = fileURLToPath(new URL('./heart.js', import.meta.url))
+const mediaCommands = new Map([
+  ['previous', ['PreviousTrack', 'previous-track']],
+  ['play', ['Play', 'play']],
+  ['pause', ['Pause', 'pause']],
+  ['next', ['NextTrack', 'next-track']],
+])
+const heartActions = new Map([['like', 'liked'], ['unlike', 'unliked']])
 
 export function parseLyrics(lrc) {
   if (typeof lrc !== 'string') return []
@@ -78,6 +91,8 @@ function playback(payload) {
   const elapsed = Number(payload.elapsedTimeMicros) / 1000
   const duration = Number(payload.durationMicros) / 1000000
   return {
+    itemId: payload.contentItemIdentifier ?? null,
+    commands: (payload.supportedCommands ?? []).filter(command => command.enabled).map(command => command.name),
     title: payload.title,
     artist: payload.artist ?? '',
     album: payload.album ?? '',
@@ -86,6 +101,13 @@ function playback(payload) {
     sampledAt,
     rate: payload.playing ? Number(payload.playbackRate) || 1 : 0,
   }
+}
+
+async function readHeart(signal, desired) {
+  const args = ['-l', 'JavaScript', heartScript]
+  if (desired) args.push(desired)
+  const { stdout } = await exec('/usr/bin/osascript', args, { timeout: 1800, signal })
+  return stdout.trim()
 }
 
 function send(res, status, body) {
@@ -102,11 +124,12 @@ export function apply(ctx) {
   let track = null
   let retryAt = 0
   let lyrics = null
+  let heart = null
+  let commanding = false
 
   function ensureStream() {
     if (process.platform !== 'darwin' || stream || Date.now() < retryAt) return
-    const binary = ['/opt/homebrew/bin/media-control', '/usr/local/bin/media-control'].find(existsSync) ?? 'media-control'
-    const child = spawn(binary, ['stream', '--no-diff', '--no-artwork', '--micros', '--allow-missing-title'], { stdio: ['ignore', 'pipe', 'ignore'] })
+    const child = spawn(mediaControl, ['stream', '--no-diff', '--no-artwork', '--micros', '--allow-missing-title'], { stdio: ['ignore', 'pipe', 'ignore'] })
     const events = createInterface({ input: child.stdout })
     stream = child
     events.on('line', line => {
@@ -141,6 +164,64 @@ export function apply(ctx) {
     return entry.lines
   }
 
+  function heartFor(current) {
+    if (!current?.itemId) return 'unavailable'
+    if (heart?.itemId !== current.itemId) heart = { itemId: current.itemId, state: 'checking', nextRead: 0 }
+    const entry = heart
+    if (!commanding && Date.now() >= entry.nextRead) {
+      entry.nextRead = Infinity
+      readHeart(controller.signal).then(state => {
+        entry.state = state
+      }).catch(() => {
+        entry.state = 'unavailable'
+      }).finally(() => {
+        entry.nextRead = Date.now() + 5000
+      })
+    }
+    return entry.state
+  }
+
+  async function perform(req, res) {
+    const { searchParams } = new URL(req.url, 'http://localhost')
+    const action = searchParams.get('action')
+    const itemId = searchParams.get('item')
+    const command = mediaCommands.get(action)
+    const desired = heartActions.get(action)
+    if (!command && !desired) return send(res, 400, { error: 'invalid-action' })
+    if (commanding) return send(res, 409, { error: 'busy' })
+    if (!itemId || track?.itemId !== itemId) return send(res, 409, { error: 'track-changed' })
+
+    commanding = true
+    try {
+      const { stdout } = await exec(mediaControl, ['get', '--no-artwork', '--micros'], { timeout: 2000, signal: controller.signal })
+      const current = playback(JSON.parse(stdout))
+      if (current?.itemId !== itemId) return send(res, 409, { error: 'track-changed' })
+      if (command) {
+        const [capability, argument] = command
+        if (!current.commands.includes(capability)) return send(res, 409, { error: 'unsupported-command' })
+        await exec(mediaControl, [argument], { timeout: 2000, signal: controller.signal })
+        return send(res, 200, { ok: true })
+      }
+
+      let state = await readHeart(controller.signal, desired)
+      if (state === 'pending') {
+        for (const delay of [150, 300, 500]) {
+          await setTimeout(delay, undefined, { signal: controller.signal })
+          state = await readHeart(controller.signal)
+          if (state === desired || track?.itemId !== itemId) break
+        }
+      }
+      if (track?.itemId !== itemId) return send(res, 409, { error: 'track-changed' })
+      heart = { itemId, state, nextRead: Date.now() + 5000 }
+      if (state === desired) return send(res, 200, { ok: true, heart: state })
+      return send(res, 409, { error: state === 'permission-required' ? state : 'heart-unconfirmed' })
+    } catch {
+      if (!res.destroyed) return send(res, 503, { error: 'command-failed' })
+    } finally {
+      commanding = false
+    }
+  }
+
   ctx.effect(() => () => {
     controller.abort()
     stream?.kill()
@@ -153,12 +234,13 @@ export function apply(ctx) {
       if (ctx.connection.admit(req).peer?.principal.kind !== 'owner' || req.headers['x-dsh-netease-lyrics'] !== '1') {
         return send(res, 403, { error: 'forbidden' })
       }
+      if (req.method === 'POST') return perform(req, res)
       if (req.method !== 'GET') {
-        res.setHeader('allow', 'GET')
+        res.setHeader('allow', 'GET, POST')
         return send(res, 405, { error: 'method-not-allowed' })
       }
       ensureStream()
-      send(res, 200, { track, lines: track ? lyricsFor(track) : [] })
+      send(res, 200, { track, lines: track ? lyricsFor(track) : [], heart: heartFor(track) })
     },
   }), 'netease lyrics: playback route')
 }
