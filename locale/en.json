@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "NetEase Music Lyrics",
+    "description": "Shows synchronized NetEase Music lyrics in the center of the DSH bottom bar on macOS.",
+    "detail": "docs/DETAIL.md"
+  }
+}

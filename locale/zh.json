@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "网易云歌词",
+    "description": "在 DSH 底栏中央显示网易云音乐的同步歌词。",
+    "detail": "docs/DETAIL.md"
+  }
+}
