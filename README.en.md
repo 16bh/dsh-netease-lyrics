@@ -4,7 +4,7 @@
 
 Shows the cover, title, artist, playback controls, and synchronized NetEase Music lyrics in the center of the DeepSeek Harness bottom bar.
 
-Track details appear on the left, followed by previous, play or pause, next, and heart. The right side shows the current lyric in larger type. Hover over truncated text to read it in full.
+Track details appear on the left, followed by previous, play or pause, next, and heart. The right side shows the current lyric in larger type. Hover over truncated text to read it in full. Hover over the player and drag the six-dot handle next to the cover to move the entire player horizontally. Its position is saved when you release it.
 
 ## Requirements
 

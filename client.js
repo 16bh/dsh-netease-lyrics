@@ -1,11 +1,150 @@
 window.__ModuleLoader__.load({
   id: 'dsh-netease-lyrics',
   factory(require) {
-    const { createElement: h, useEffect, useRef, useState } = require('react')
+    const { createElement: h, useEffect, useLayoutEffect, useRef, useState } = require('react')
     const { createPortal } = require('react-dom')
     const route = '/dsh-netease-lyrics/api/playback'
     const bottom = '[data-shell-bottom]'
     const headers = { 'x-dsh-netease-lyrics': '1' }
+    const positionKey = 'dsh-netease-lyrics:horizontal-position'
+    const batteryItems = '.dsh-btb-bar > .dsh-btb-device'
+    const edgePadding = 6
+
+    function readPosition() {
+      try {
+        const stored = window.localStorage.getItem(positionKey)
+        const fraction = Number(stored)
+        if (stored !== null && Number.isFinite(fraction) && fraction >= 0 && fraction <= 1) return fraction
+      } catch {
+        // The bottom bar can still be positioned when storage is unavailable.
+      }
+      return 0.5
+    }
+
+    function clampPosition(fraction, { min, max }) {
+      return Math.min(max, Math.max(min, fraction))
+    }
+
+    function Player({ target, children }) {
+      const ref = useRef(null)
+      const gesture = useRef(null)
+      const [position, setPosition] = useState(readPosition)
+      const [bounds, setBounds] = useState({ width: 0, min: 0.5, max: 0.5 })
+      const [dragging, setDragging] = useState(false)
+      const renderedPosition = clampPosition(position, bounds)
+
+      useLayoutEffect(() => {
+        const player = ref.current
+
+        function measure() {
+          const { left, width } = target.getBoundingClientRect()
+          if (!width) return
+          const halfPlayer = player.getBoundingClientRect().width / 2
+          const rightBoundary = [...target.querySelectorAll(batteryItems)].reduce(
+            (edge, item) => Math.min(edge, item.getBoundingClientRect().left), left + width,
+          )
+          const min = (halfPlayer + edgePadding) / width
+          const max = Math.max(min, (rightBoundary - left - halfPlayer - edgePadding) / width)
+          setBounds(previous => previous.width === width && previous.min === min && previous.max === max
+            ? previous : { width, min, max })
+        }
+
+        const resize = new ResizeObserver(measure)
+        function watch() {
+          resize.disconnect()
+          resize.observe(target)
+          resize.observe(player)
+          for (const item of target.querySelectorAll(batteryItems)) resize.observe(item)
+          measure()
+        }
+        const changes = new MutationObserver(records => {
+          if (records.some(record => !player.contains(record.target))) watch()
+        })
+        changes.observe(target, { childList: true, subtree: true })
+        watch()
+        return () => {
+          changes.disconnect()
+          resize.disconnect()
+        }
+      }, [target])
+
+      function savePosition(fraction) {
+        setPosition(fraction)
+        try {
+          window.localStorage.setItem(positionKey, String(fraction))
+        } catch {
+          // A storage error leaves the in-window position available.
+        }
+      }
+
+      function beginDrag(event) {
+        if (event.button !== 0 || !bounds.width || gesture.current) return
+        event.currentTarget.setPointerCapture(event.pointerId)
+        gesture.current = { pointerId: event.pointerId, startX: event.clientX, position, renderedPosition }
+        setDragging(true)
+      }
+
+      function dragPosition(event, start) {
+        const distance = event.clientX - start.startX
+        return clampPosition(start.renderedPosition + distance / bounds.width, bounds)
+      }
+
+      function moveDrag(event) {
+        const start = gesture.current
+        if (start?.pointerId === event.pointerId) setPosition(dragPosition(event, start))
+      }
+
+      function finishDrag(event) {
+        const start = gesture.current
+        if (start?.pointerId !== event.pointerId) return
+        gesture.current = null
+        setDragging(false)
+        if (event.type === 'pointerup' && event.clientX !== start.startX) {
+          savePosition(dragPosition(event, start))
+        } else {
+          setPosition(start.position)
+        }
+      }
+
+      function moveWithKeyboard(event) {
+        const step = 16 / bounds.width
+        const positions = {
+          ArrowLeft: renderedPosition - step,
+          ArrowRight: renderedPosition + step,
+          Home: bounds.min,
+          End: bounds.max,
+        }
+        if (!bounds.width || dragging || !Object.hasOwn(positions, event.key)) return
+        event.preventDefault()
+        savePosition(clampPosition(positions[event.key], bounds))
+      }
+
+      return h('div', {
+        ref,
+        className: 'dsh-netease-player',
+        style: { transform: `translateX(${(renderedPosition - 0.5) * bounds.width}px)` },
+      }, h('button', {
+        type: 'button',
+        role: 'slider',
+        className: 'dsh-netease-drag',
+        title: '拖动播放器',
+        'aria-label': '播放器横向位置',
+        'aria-valuemin': Math.round(bounds.min * 100),
+        'aria-valuemax': Math.round(bounds.max * 100),
+        'aria-valuenow': Math.round(renderedPosition * 100),
+        'data-dragging': dragging,
+        onPointerDown: beginDrag,
+        onPointerMove: moveDrag,
+        onPointerUp: finishDrag,
+        onPointerCancel: finishDrag,
+        onLostPointerCapture: finishDrag,
+        onKeyDown: moveWithKeyboard,
+      }, h('svg', { width: 12, height: 16, viewBox: '0 0 12 16', 'aria-hidden': true },
+        h('path', {
+          d: 'M4 4h.01M8 4h.01M4 8h.01M8 8h.01M4 12h.01M8 12h.01',
+          stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round',
+        }))), children)
+    }
     const icons = {
       previous: 'M5 5v14m14-14-10 7 10 7Z',
       play: 'M8 5 19 12 8 19Z',
@@ -190,7 +329,7 @@ window.__ModuleLoader__.load({
             key: line.key,
             className: line.hasActive ? 'dsh-netease-line dsh-netease-line-current' : 'dsh-netease-line',
           }, line.text))
-      return createPortal(h('div', { className: 'dsh-netease-player' }, trackInfo, controls, lyric), target)
+      return createPortal(h(Player, { target }, trackInfo, controls, lyric), target)
     }
 
     return {
@@ -213,6 +352,19 @@ window.__ModuleLoader__.load({
           '  gap: 12px; padding: 3px 9px; border-radius: 7px;',
           '  background: var(--dsw-alias-fill-l1);',
           '}',
+          '.dsh-netease-drag {',
+          '  flex: 0 0 16px; margin-inline-end: -8px; align-self: stretch; display: grid; place-items: center;',
+          '  border: 0; border-radius: 4px; padding: 0; background: transparent;',
+          '  color: var(--dsw-alias-label-secondary); cursor: grab; touch-action: none; user-select: none;',
+          '  opacity: 0;',
+          '}',
+          '.dsh-netease-player:hover .dsh-netease-drag,',
+          '.dsh-netease-drag:focus-visible, .dsh-netease-drag[data-dragging="true"] { opacity: 1; }',
+          '.dsh-netease-drag:hover, .dsh-netease-drag[data-dragging="true"] {',
+          '  background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary);',
+          '}',
+          '.dsh-netease-drag[data-dragging="true"] { cursor: grabbing; }',
+          '.dsh-netease-drag:focus-visible { outline: 1px solid var(--dsw-focus-ring-color); }',
           '.dsh-netease-track {',
           '  display: flex; align-items: center; gap: 8px; max-width: 10rem; min-width: 0;',
           '}',
@@ -252,6 +404,7 @@ window.__ModuleLoader__.load({
           '@media (prefers-reduced-motion: reduce) { .dsh-netease-line-current { animation: none; } }',
           '@media (max-width: 720px) {',
           '  .dsh-netease-player { gap: 6px; padding-inline: 5px; }',
+          '  .dsh-netease-drag { margin-inline-end: -4px; }',
           '  .dsh-netease-track { gap: 4px; }',
           '  .dsh-netease-artwork { flex-basis: 24px; height: 24px; }',
           '  .dsh-netease-control { width: 24px; }',
