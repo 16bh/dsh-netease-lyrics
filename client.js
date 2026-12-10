@@ -19,7 +19,7 @@ window.__ModuleLoader__.load({
         type: 'button', className: 'dsh-netease-control', title: label,
         'aria-label': label, 'aria-pressed': pressed, onClick: handler, disabled,
       }, h('svg', {
-        width: 15, height: 15, viewBox: '0 0 24 24', fill: pressed ? 'currentColor' : 'none',
+        width: 17, height: 17, viewBox: '0 0 24 24', fill: pressed ? 'currentColor' : 'none',
         stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
         'aria-hidden': true,
       }, h('path', { d: icons[icon] })))
@@ -32,7 +32,6 @@ window.__ModuleLoader__.load({
       const index = next < 0 ? lines.length - 1 : next - 1
       return {
         text: lines[index]?.[1] ?? (lines.length ? '' : '暂无同步歌词'),
-        preview: lines[next]?.[1] ?? '',
         hasActive: index >= 0,
         key: JSON.stringify([track.title, track.artist, lines[index]?.[0]]),
         nextIn: next >= 0 && track.rate > 0 && (!track.duration || position < track.duration * 1000)
@@ -184,16 +183,13 @@ window.__ModuleLoader__.load({
       const lyric = h('div', {
         className: 'dsh-netease-lyrics',
         'aria-label': '网易云音乐歌词',
-        title: [line.text, line.preview].filter(Boolean).join('\n'),
+        title: line.text,
       }, notice
         ? h('div', { role: 'status', className: 'dsh-netease-lyric-status' }, notice)
-        : [
-            h('div', {
-              key: line.key,
-              className: line.hasActive ? 'dsh-netease-line dsh-netease-line-current' : 'dsh-netease-line',
-            }, line.text),
-            h('div', { key: 'next', className: 'dsh-netease-line dsh-netease-line-next' }, line.preview),
-          ])
+        : h('div', {
+            key: line.key,
+            className: line.hasActive ? 'dsh-netease-line dsh-netease-line-current' : 'dsh-netease-line',
+          }, line.text))
       return createPortal(h('div', { className: 'dsh-netease-player' }, trackInfo, controls, lyric), target)
     }
 
@@ -221,7 +217,7 @@ window.__ModuleLoader__.load({
           '  display: flex; align-items: center; gap: 8px; max-width: 10rem; min-width: 0;',
           '}',
           '.dsh-netease-artwork {',
-          '  flex: 0 0 30px; height: 30px; border-radius: 5px; overflow: hidden;',
+          '  flex: 0 0 32px; height: 32px; border-radius: 5px; overflow: hidden;',
           '  display: grid; place-items: center;',
           '  background: var(--dsw-alias-fill-l2); color: var(--dsw-alias-label-secondary);',
           '}',
@@ -230,13 +226,13 @@ window.__ModuleLoader__.load({
           '.dsh-netease-title, .dsh-netease-artist, .dsh-netease-line, .dsh-netease-lyric-status {',
           '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;',
           '}',
-          '.dsh-netease-title { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }',
-          '.dsh-netease-artist { font-size: 11px; line-height: 15px; color: var(--dsw-alias-label-secondary); }',
+          '.dsh-netease-title { font-size: 14px; line-height: 19px; font-weight: 600; color: var(--dsw-alias-label-primary); }',
+          '.dsh-netease-artist { font-size: 13px; line-height: 17px; color: var(--dsw-alias-label-secondary); }',
           '.dsh-netease-controls {',
           '  display: flex; flex: 0 0 auto; align-items: center; gap: 2px;',
           '}',
           '.dsh-netease-control {',
-          '  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;',
+          '  display: grid; place-items: center; width: 27px; height: 27px; padding: 0;',
           '  border: 0; border-radius: 4px; background: transparent;',
           '  color: var(--dsw-alias-label-secondary); cursor: pointer;',
           '}',
@@ -245,23 +241,20 @@ window.__ModuleLoader__.load({
           '.dsh-netease-control[aria-pressed="true"] { color: var(--dsw-alias-state-error-primary); }',
           '.dsh-netease-control:disabled { opacity: 0.45; cursor: default; }',
           '.dsh-netease-lyrics {',
-          '  width: 17rem; min-width: 0; height: 32px; overflow: hidden;',
-          '  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 16px;',
+          '  width: 21rem; min-width: 0; overflow: hidden;',
+          '  color: var(--dsw-alias-label-secondary); font-size: 16px; line-height: 24px;',
           '}',
-          '.dsh-netease-line { height: 16px; }',
           '.dsh-netease-line-current {',
           '  color: var(--dsw-alias-label-primary); font-weight: 600;',
           '  animation: dsh-netease-lyrics-slide 180ms ease-out both;',
           '}',
-          '.dsh-netease-line-next { font-size: 11px; color: var(--dsw-alias-label-secondary); }',
-          '.dsh-netease-lyric-status { line-height: 32px; }',
           '@keyframes dsh-netease-lyrics-slide { from { transform: translateY(4px); opacity: 0; } }',
           '@media (prefers-reduced-motion: reduce) { .dsh-netease-line-current { animation: none; } }',
           '@media (max-width: 720px) {',
           '  .dsh-netease-player { gap: 6px; padding-inline: 5px; }',
           '  .dsh-netease-track { gap: 4px; }',
           '  .dsh-netease-artwork { flex-basis: 24px; height: 24px; }',
-          '  .dsh-netease-control { width: 22px; }',
+          '  .dsh-netease-control { width: 24px; }',
           '}',
         ].join('\n')
         ctx.effect(() => {
