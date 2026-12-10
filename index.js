@@ -12,6 +12,7 @@ const route = '/dsh-netease-lyrics/api/playback'
 const bundleId = 'com.netease.163music'
 const retryDelay = 15_000
 const origin = 'https://music.163.com'
+const artworkTypes = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const exec = promisify(execFile)
 const mediaControl = ['/opt/homebrew/bin/media-control', '/usr/local/bin/media-control'].find(existsSync) ?? 'media-control'
 const heartScript = fileURLToPath(new URL('./heart.js', import.meta.url))
@@ -126,6 +127,7 @@ export function apply(ctx) {
   let lyrics = null
   let heart = null
   let commanding = false
+  let artwork = null
 
   function ensureStream() {
     if (process.platform !== 'darwin' || stream || Date.now() < retryAt) return
@@ -162,6 +164,25 @@ export function apply(ctx) {
       entry.retryAt = Date.now() + retryDelay
     })
     return entry.lines
+  }
+
+  async function coverFor(itemId) {
+    if (!itemId || track?.itemId !== itemId) return null
+    if (artwork?.itemId !== itemId) {
+      const image = exec(mediaControl, ['get', '--micros'], {
+        timeout: 2000, maxBuffer: 2 * 1024 * 1024, signal: controller.signal,
+      }).then(({ stdout }) => {
+        const payload = JSON.parse(stdout)
+        if (playback(payload)?.itemId !== itemId || !artworkTypes.has(payload.artworkMimeType)) return null
+        const data = payload.artworkData
+        return typeof data === 'string' && /^[A-Za-z0-9+/]+={0,2}$/.test(data)
+          ? `data:${payload.artworkMimeType};base64,${data}`
+          : null
+      }).catch(() => null)
+      artwork = { itemId, image }
+    }
+    const image = await artwork.image
+    return track?.itemId === itemId ? image : null
   }
 
   function heartFor(current) {
@@ -230,7 +251,7 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: route,
-    handler(req, res) {
+    async handler(req, res) {
       if (ctx.connection.admit(req).peer?.principal.kind !== 'owner' || req.headers['x-dsh-netease-lyrics'] !== '1') {
         return send(res, 403, { error: 'forbidden' })
       }
@@ -240,6 +261,12 @@ export function apply(ctx) {
         return send(res, 405, { error: 'method-not-allowed' })
       }
       ensureStream()
+      const cover = new URL(req.url ?? route, 'http://localhost').searchParams.get('cover')
+      if (cover !== null) {
+        const image = await coverFor(cover)
+        if (!res.destroyed) return send(res, 200, { image })
+        return
+      }
       send(res, 200, { track, lines: track ? lyricsFor(track) : [], heart: heartFor(track) })
     },
   }), 'netease lyrics: playback route')

@@ -25,13 +25,15 @@ window.__ModuleLoader__.load({
       }, h('path', { d: icons[icon] })))
     }
 
-    function activeLine(track, lines) {
+    function lyricFrame(track, lines) {
       const elapsed = track.position + Math.max(0, Date.now() - track.sampledAt) * track.rate
       const position = track.duration > 0 ? Math.min(elapsed, track.duration * 1000) : elapsed
       const next = lines.findIndex(([time]) => time > position)
       const index = next < 0 ? lines.length - 1 : next - 1
       return {
-        text: lines[index]?.[1] ?? track.title,
+        text: lines[index]?.[1] ?? (lines.length ? '' : '暂无同步歌词'),
+        preview: lines[next]?.[1] ?? '',
+        hasActive: index >= 0,
         key: JSON.stringify([track.title, track.artist, lines[index]?.[0]]),
         nextIn: next >= 0 && track.rate > 0 && (!track.duration || position < track.duration * 1000)
           ? (lines[next][0] - position) / track.rate
@@ -45,6 +47,7 @@ window.__ModuleLoader__.load({
       const [, setTick] = useState(0)
       const [busy, setBusy] = useState(false)
       const [notice, setNotice] = useState('')
+      const [cover, setCover] = useState(null)
       const actionPending = useRef(false)
 
       useEffect(() => {
@@ -88,7 +91,20 @@ window.__ModuleLoader__.load({
       }, [])
 
       const track = playback?.track
-      const line = track ? activeLine(track, playback.lines) : null
+      const itemId = track?.itemId
+      useEffect(() => {
+        if (!itemId) return
+        const controller = new AbortController()
+        const url = new URL(route, document.baseURI)
+        url.searchParams.set('cover', itemId)
+        fetch(url, { headers, signal: controller.signal })
+          .then(response => response.ok ? response.json() : null)
+          .then(data => { if (!controller.signal.aborted) setCover({ itemId, image: data?.image }) })
+          .catch(() => {})
+        return () => controller.abort()
+      }, [itemId])
+
+      const line = track ? lyricFrame(track, playback.lines) : null
       const nextIn = line?.nextIn
       useEffect(() => {
         if (nextIn == null) return
@@ -153,14 +169,32 @@ window.__ModuleLoader__.load({
         controlButton('heart', heartLabel, () => command(liked ? 'unlike' : 'like'),
           busy || !track.itemId || (heart !== 'liked' && heart !== 'unliked'), liked),
       )
+      const coverImage = cover?.itemId === itemId ? cover?.image : null
+      const trackInfo = h('div', { className: 'dsh-netease-track', title: label },
+        h('div', { className: 'dsh-netease-artwork', 'aria-hidden': true },
+          coverImage ? h('img', { src: coverImage, alt: '', onError: () => {
+            setCover(current => current?.itemId === itemId ? null : current)
+          } }) : '♪',
+        ),
+        h('div', { className: 'dsh-netease-track-text' },
+          h('div', { className: 'dsh-netease-title' }, track.title),
+          track.artist && h('div', { className: 'dsh-netease-artist' }, track.artist),
+        ),
+      )
       const lyric = h('div', {
         className: 'dsh-netease-lyrics',
         'aria-label': '网易云音乐歌词',
-        title: label + '\n' + line.text,
+        title: [line.text, line.preview].filter(Boolean).join('\n'),
       }, notice
-        ? h('span', { role: 'status' }, notice)
-        : h('span', { key: line.key, className: 'dsh-netease-lyrics-line' }, line.text))
-      return createPortal(h('div', { className: 'dsh-netease-player' }, lyric, controls), target)
+        ? h('div', { role: 'status', className: 'dsh-netease-lyric-status' }, notice)
+        : [
+            h('div', {
+              key: line.key,
+              className: line.hasActive ? 'dsh-netease-line dsh-netease-line-current' : 'dsh-netease-line',
+            }, line.text),
+            h('div', { key: 'next', className: 'dsh-netease-line dsh-netease-line-next' }, line.preview),
+          ])
+      return createPortal(h('div', { className: 'dsh-netease-player' }, trackInfo, controls, lyric), target)
     }
 
     return {
@@ -170,7 +204,7 @@ window.__ModuleLoader__.load({
         style.textContent = [
           '[data-shell-bottom]:has(> .dsh-netease-player) {',
           '  display: grid; align-items: center;',
-          '  grid-template-columns: minmax(0, 1fr) minmax(0, min(50%, 640px)) minmax(0, 1fr);',
+          '  grid-template-columns: minmax(0, 1fr) minmax(0, min(68%, 640px)) minmax(0, 1fr);',
           '  border-top: 1px solid var(--dsw-alias-border-l2);',
           '}',
           "[data-shell-bottom]:has(> .dsh-netease-player) > :has(.dsh-btb-bar),",
@@ -178,9 +212,25 @@ window.__ModuleLoader__.load({
           '  grid-area: 1 / 3; min-width: 0; border-top: 0; background: transparent;',
           '}',
           '.dsh-netease-player {',
-          '  grid-area: 1 / 2; justify-self: center; display: flex; align-items: center;',
-          '  width: fit-content; max-width: min(100%, 22rem); min-width: 0; gap: 6px;',
+          '  grid-area: 1 / 2; justify-self: center; display: grid; align-items: center;',
+          '  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1.65fr);',
+          '  width: min(100%, 38rem); box-sizing: border-box; margin-block: 3px;',
+          '  gap: 12px; padding: 3px 9px; border-radius: 7px;',
+          '  background: var(--dsw-alias-fill-l1);',
           '}',
+          '.dsh-netease-track { display: flex; min-width: 0; gap: 8px; align-items: center; }',
+          '.dsh-netease-artwork {',
+          '  flex: 0 0 30px; height: 30px; border-radius: 5px; overflow: hidden;',
+          '  display: grid; place-items: center;',
+          '  background: var(--dsw-alias-fill-l2); color: var(--dsw-alias-label-secondary);',
+          '}',
+          '.dsh-netease-artwork img { display: block; width: 100%; height: 100%; object-fit: cover; }',
+          '.dsh-netease-track-text { min-width: 0; }',
+          '.dsh-netease-title, .dsh-netease-artist, .dsh-netease-line, .dsh-netease-lyric-status {',
+          '  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;',
+          '}',
+          '.dsh-netease-title { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }',
+          '.dsh-netease-artist { font-size: 11px; line-height: 15px; color: var(--dsw-alias-label-secondary); }',
           '.dsh-netease-controls {',
           '  display: flex; flex: 0 0 auto; align-items: center; gap: 2px;',
           '}',
@@ -194,16 +244,26 @@ window.__ModuleLoader__.load({
           '.dsh-netease-control[aria-pressed="true"] { color: var(--dsw-alias-state-error-primary); }',
           '.dsh-netease-control:disabled { opacity: 0.45; cursor: default; }',
           '.dsh-netease-lyrics {',
-          '  flex: 0 1 auto; min-width: 0; height: 24px;',
-          '  overflow: hidden; text-align: end; white-space: nowrap;',
-          '  color: var(--dsw-alias-label-primary); font-size: 12px; line-height: 24px;',
+          '  min-width: 0; height: 32px; padding-inline-start: 12px;',
+          '  border-inline-start: 1px solid var(--dsw-alias-border-l2); overflow: hidden;',
+          '  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 16px;',
           '}',
-          '.dsh-netease-lyrics-line {',
-          '  display: block; overflow: hidden; text-overflow: ellipsis;',
+          '.dsh-netease-line { height: 16px; }',
+          '.dsh-netease-line-current {',
+          '  color: var(--dsw-alias-label-primary); font-weight: 600;',
           '  animation: dsh-netease-lyrics-slide 180ms ease-out both;',
           '}',
-          '@keyframes dsh-netease-lyrics-slide { from { transform: translateY(8px); opacity: 0; } }',
-          '@media (prefers-reduced-motion: reduce) { .dsh-netease-lyrics-line { animation: none; } }',
+          '.dsh-netease-line-next { font-size: 11px; color: var(--dsw-alias-label-secondary); }',
+          '.dsh-netease-lyric-status { line-height: 32px; }',
+          '@keyframes dsh-netease-lyrics-slide { from { transform: translateY(4px); opacity: 0; } }',
+          '@media (prefers-reduced-motion: reduce) { .dsh-netease-line-current { animation: none; } }',
+          '@media (max-width: 720px) {',
+          '  .dsh-netease-player { gap: 6px; padding-inline: 5px; }',
+          '  .dsh-netease-track { gap: 4px; }',
+          '  .dsh-netease-artwork { flex-basis: 24px; height: 24px; }',
+          '  .dsh-netease-lyrics { padding-inline-start: 6px; }',
+          '  .dsh-netease-control { width: 22px; }',
+          '}',
         ].join('\n')
         ctx.effect(() => {
           document.head.append(style)

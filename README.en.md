@@ -2,9 +2,9 @@
 
 [中文](README.md) · **English**
 
-Shows synchronized NetEase Music lyrics in the center of the DeepSeek Harness bottom bar. Whenever the song moves to the next line the line slides up once; while paused it stays on the current line, and when there are no synced lyrics it falls back to the track title.
+Shows the cover, title, artist, playback controls, and synchronized NetEase Music lyrics in the center of the DeepSeek Harness bottom bar.
 
-To the right of the lyrics are four buttons: previous, play or pause, next, and heart. The lyrics and the buttons sit together as one group in the middle of the bar; hovering the lyrics shows the full line plus "title · artist".
+Track details appear on the left, followed by previous, play or pause, next, and heart. The right side highlights the current lyric and previews the next line. Hover over truncated text to read it in full.
 
 ## Requirements
 
@@ -42,7 +42,7 @@ The host half registers its route at startup, so restart DSH once after installi
 
 The host half reads the system's Now Playing information through `media-control stream`. When the source is NetEase Music (`com.netease.163music`) it takes the title, artist, album, duration and playback position.
 
-The browser half asks the plugin's own route (`/dsh-netease-lyrics/api/playback`) once every 1.5 seconds for the current track and its lyric lines, then estimates the current line from `position + paused time` and switches exactly when the next line starts — so the switch follows playback, not the poll.
+The browser half asks the plugin's own route (`/dsh-netease-lyrics/api/playback`) once every 1.5 seconds for the current track and its lyric lines, then uses the playback position to show the current and next lines. Cover art is loaded separately from macOS playback metadata when the track changes.
 
 The lyric sheet is looked up by title and artist, disambiguated by duration (within four seconds) and album. When two candidates are equally close, no lyric is shown rather than the wrong one. The result is cached while the track stays the same.
 
