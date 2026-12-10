@@ -340,8 +340,8 @@ window.__ModuleLoader__.load({
         const style = document.createElement('style')
         style.textContent = [
           '@keyframes dsh-netease-ruler-wave {',
-          '  0%, 100% { scale: 0.72 1; }',
-          '  36% { scale: 1.65 1; }',
+          '  0%, 100% { scale: 0.70 1; }',
+          '  36% { scale: 1.80 1; }',
           '  68% { scale: 1.08 1; }',
           '}',
           '@media (prefers-reduced-motion: no-preference) {',
