@@ -5,6 +5,7 @@ window.__ModuleLoader__.load({
     const { createPortal } = require('react-dom')
     const route = '/dsh-netease-lyrics/api/playback'
     const bottom = '[data-shell-bottom]'
+    const turnMarks = '[data-conversation-scroll] nav[aria-label] button[data-index][aria-label]'
     const headers = { 'x-dsh-netease-lyrics': '1' }
     const positionKey = 'dsh-netease-lyrics:horizontal-position'
     const batteryItems = '.dsh-btb-bar > .dsh-btb-device'
@@ -25,7 +26,7 @@ window.__ModuleLoader__.load({
       return Math.min(max, Math.max(min, fraction))
     }
 
-    function Player({ target, children }) {
+    function Player({ target, playing, children }) {
       const ref = useRef(null)
       const gesture = useRef(null)
       const [position, setPosition] = useState(readPosition)
@@ -122,6 +123,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         ref,
         className: 'dsh-netease-player',
+        'data-playing': playing,
         style: { transform: `translateX(${(renderedPosition - 0.5) * bounds.width}px)` },
       }, h('button', {
         type: 'button',
@@ -329,7 +331,7 @@ window.__ModuleLoader__.load({
             key: line.key,
             className: line.hasActive ? 'dsh-netease-line dsh-netease-line-current' : 'dsh-netease-line',
           }, line.text))
-      return createPortal(h(Player, { target }, trackInfo, controls, lyric), target)
+      return createPortal(h(Player, { target, playing }, trackInfo, controls, lyric), target)
     }
 
     return {
@@ -337,6 +339,20 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         const style = document.createElement('style')
         style.textContent = [
+          '@keyframes dsh-netease-ruler-wave {',
+          '  0%, 100% { scale: 0.72 1; }',
+          '  36% { scale: 1.65 1; }',
+          '  68% { scale: 1.08 1; }',
+          '}',
+          '@media (prefers-reduced-motion: no-preference) {',
+          `  body:has(.dsh-netease-player[data-playing="true"]) ${turnMarks}:not([aria-current="true"], [aria-busy="true"], [aria-describedby], :focus-visible)::before {`,
+          '    animation: dsh-netease-ruler-wave 1.28s ease-in-out infinite;',
+          '    animation-delay: var(--dsh-netease-ruler-delay, 0s);',
+          '  }',
+          `  ${turnMarks}:nth-child(4n+2) { --dsh-netease-ruler-delay: -0.27s; }`,
+          `  ${turnMarks}:nth-child(4n+3) { --dsh-netease-ruler-delay: -0.58s; }`,
+          `  ${turnMarks}:nth-child(4n+4) { --dsh-netease-ruler-delay: -0.89s; }`,
+          '}',
           '[data-shell-bottom]:has(> .dsh-netease-player) {',
           '  display: grid; align-items: center;',
           '  grid-template-columns: minmax(0, 1fr) minmax(0, min(68%, 640px)) minmax(0, 1fr);',
