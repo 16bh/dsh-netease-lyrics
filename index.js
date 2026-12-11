@@ -50,7 +50,7 @@ export function matchSong(songs, track) {
   const title = normalize(track.title)
   const album = normalize(track.album)
   const candidates = songs.flatMap(song => {
-    if (normalize(song.name) !== title || !Number.isSafeInteger(song.id)) return []
+    if (normalize(song.name) !== title || !Number.isSafeInteger(song.id) || song.id <= 0) return []
     const names = (song.artists ?? []).map(artist => normalize(artist.name))
     if (!artists.length || !artists.every(artist => names.includes(artist))) return []
     const difference = track.duration > 0 ? Math.abs(song.duration / 1000 - track.duration) : 0
@@ -75,12 +75,14 @@ async function request(path, params, signal) {
   return body
 }
 
-async function loadLyrics(track, signal) {
+async function findSongId(track, signal) {
   const results = await request('/api/search/get/web', {
     s: [track.title, track.artist].join(' '), type: '1', limit: '15',
   }, signal)
-  const id = matchSong(results.result?.songs ?? [], track)
-  if (id === null) return []
+  return matchSong(results.result?.songs ?? [], track)
+}
+
+async function loadLyrics(id, signal) {
   const body = await request('/api/song/lyric', { id, lv: '1' }, signal)
   return parseLyrics(body.lrc?.lyric)
 }
@@ -124,7 +126,7 @@ export function apply(ctx) {
   let stream
   let track = null
   let retryAt = 0
-  let lyrics = null
+  let songCache = null
   let heart = null
   let commanding = false
   let artwork = null
@@ -151,19 +153,22 @@ export function apply(ctx) {
     })
   }
 
-  function lyricsFor(track) {
+  function songFor(track) {
     const key = JSON.stringify([track.title, track.artist, track.album, track.duration])
-    if (lyrics?.key === key && Date.now() < lyrics.retryAt) return lyrics.lines
+    const previous = songCache?.key === key ? songCache : null
+    if (previous && Date.now() < previous.retryAt) return previous
 
-    const entry = { key, lines: [], retryAt: Infinity }
-    lyrics = entry
-    loadLyrics(track, controller.signal).then(lines => {
-      entry.lines = lines
-      if (!lines.length) entry.retryAt = Date.now() + 5 * 60_000
-    }).catch(() => {
+    const entry = { key, songId: previous?.songId ?? null, lines: [], retryAt: Infinity }
+    songCache = entry
+    async function update() {
+      entry.songId ??= await findSongId(track, controller.signal)
+      if (entry.songId !== null) entry.lines = await loadLyrics(entry.songId, controller.signal)
+      if (!entry.lines.length) entry.retryAt = Date.now() + 5 * 60_000
+    }
+    update().catch(() => {
       entry.retryAt = Date.now() + retryDelay
     })
-    return entry.lines
+    return entry
   }
 
   async function coverFor(itemId) {
@@ -267,7 +272,9 @@ export function apply(ctx) {
         if (!res.destroyed) return send(res, 200, { image })
         return
       }
-      send(res, 200, { track, lines: track ? lyricsFor(track) : [], heart: heartFor(track) })
+      const song = track ? songFor(track) : null
+      const songUrl = song?.songId == null ? null : `${origin}/song?id=${song.songId}`
+      send(res, 200, { track, lines: song?.lines ?? [], songUrl, heart: heartFor(track) })
     },
   }), 'netease lyrics: playback route')
 }

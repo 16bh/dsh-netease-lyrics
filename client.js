@@ -153,6 +153,7 @@ window.__ModuleLoader__.load({
       pause: 'M9 5v14m6-14v14',
       next: 'M19 5v14M5 5l10 7-10 7Z',
       heart: 'M20.8 8.7c0 4.1-8.8 9.6-8.8 9.6S3.2 12.8 3.2 8.7a4.6 4.6 0 0 1 8.8-1.8 4.6 4.6 0 0 1 8.8 1.8Z',
+      share: 'M12 15V3m-4 4 4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7',
     }
 
     function controlButton(icon, label, handler, disabled, pressed) {
@@ -289,6 +290,19 @@ window.__ModuleLoader__.load({
         }
       }
 
+      async function shareSong() {
+        if (!playback.songUrl) {
+          setNotice('暂未找到歌曲链接')
+          return
+        }
+        try {
+          await navigator.clipboard.writeText([label, playback.songUrl].join('\n'))
+          setNotice('已复制歌曲信息')
+        } catch {
+          setNotice('未能复制歌曲信息')
+        }
+      }
+
       if (!target || !line) return null
       const label = [track.title, track.artist].filter(Boolean).join(' · ')
       const can = capability => !busy && track.itemId && track.commands?.includes(capability)
@@ -317,7 +331,10 @@ window.__ModuleLoader__.load({
           } }) : '♪',
         ),
         h('div', { className: 'dsh-netease-track-text' },
-          h('div', { className: 'dsh-netease-title' }, track.title),
+          h('div', { className: 'dsh-netease-title-row' },
+            h('div', { className: 'dsh-netease-title' }, track.title),
+            controlButton('share', '复制歌曲信息', shareSong),
+          ),
           track.artist && h('div', { className: 'dsh-netease-artist' }, track.artist),
         ),
       )
@@ -383,7 +400,7 @@ window.__ModuleLoader__.load({
           '.dsh-netease-drag[data-dragging="true"] { cursor: grabbing; }',
           '.dsh-netease-drag:focus-visible { outline: 1px solid var(--dsw-focus-ring-color); }',
           '.dsh-netease-track {',
-          '  display: flex; align-items: center; gap: 8px; max-width: 10rem; min-width: 0;',
+          '  display: flex; align-items: center; gap: 8px; max-width: calc(10rem + 21px); min-width: 0;',
           '}',
           '.dsh-netease-artwork {',
           '  flex: 0 0 32px; height: 32px; border-radius: 5px; overflow: hidden;',
@@ -409,6 +426,11 @@ window.__ModuleLoader__.load({
           '.dsh-netease-control:focus-visible { outline: 1px solid var(--dsw-focus-ring-color); }',
           '.dsh-netease-control[aria-pressed="true"] { color: var(--dsw-alias-state-error-primary); }',
           '.dsh-netease-control:disabled { opacity: 0.45; cursor: default; }',
+          '.dsh-netease-title-row { display: flex; align-items: center; gap: 3px; width: fit-content; max-width: 100%; }',
+          '.dsh-netease-title-row .dsh-netease-control { flex: 0 0 18px; width: 18px; height: 18px; opacity: 0; }',
+          '.dsh-netease-title-row .dsh-netease-control svg { width: 13px; height: 13px; }',
+          '.dsh-netease-title-row:hover .dsh-netease-control,',
+          '.dsh-netease-title-row .dsh-netease-control:focus-visible { opacity: 1; }',
           '.dsh-netease-lyrics {',
           '  width: 21rem; min-width: 0; overflow: hidden;',
           '  color: var(--dsw-alias-label-secondary); font-size: 16px; line-height: 24px;',
