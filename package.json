@@ -1,6 +1,6 @@
 {
   "name": "dsh-netease-lyrics",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "在 DSH 底栏显示网易云音乐的同步歌词",
   "type": "module",
   "license": "MIT",
