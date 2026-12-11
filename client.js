@@ -331,10 +331,7 @@ window.__ModuleLoader__.load({
           } }) : '♪',
         ),
         h('div', { className: 'dsh-netease-track-text' },
-          h('div', { className: 'dsh-netease-title-row' },
-            h('div', { className: 'dsh-netease-title' }, track.title),
-            controlButton('share', '复制歌曲信息', shareSong),
-          ),
+          h('div', { className: 'dsh-netease-title' }, track.title),
           track.artist && h('div', { className: 'dsh-netease-artist' }, track.artist),
         ),
       )
@@ -348,7 +345,10 @@ window.__ModuleLoader__.load({
             key: line.key,
             className: line.hasActive ? 'dsh-netease-line dsh-netease-line-current' : 'dsh-netease-line',
           }, line.text))
-      return createPortal(h(Player, { target, playing }, trackInfo, controls, lyric), target)
+      const lyricGroup = h('div', { className: 'dsh-netease-lyric-group' },
+        lyric, controlButton('share', '复制歌曲信息', shareSong),
+      )
+      return createPortal(h(Player, { target, playing }, trackInfo, controls, lyricGroup), target)
     }
 
     return {
@@ -400,7 +400,7 @@ window.__ModuleLoader__.load({
           '.dsh-netease-drag[data-dragging="true"] { cursor: grabbing; }',
           '.dsh-netease-drag:focus-visible { outline: 1px solid var(--dsw-focus-ring-color); }',
           '.dsh-netease-track {',
-          '  display: flex; align-items: center; gap: 8px; max-width: calc(10rem + 21px); min-width: 0;',
+          '  display: flex; align-items: center; gap: 8px; max-width: 10rem; min-width: 0;',
           '}',
           '.dsh-netease-artwork {',
           '  flex: 0 0 32px; height: 32px; border-radius: 5px; overflow: hidden;',
@@ -426,11 +426,15 @@ window.__ModuleLoader__.load({
           '.dsh-netease-control:focus-visible { outline: 1px solid var(--dsw-focus-ring-color); }',
           '.dsh-netease-control[aria-pressed="true"] { color: var(--dsw-alias-state-error-primary); }',
           '.dsh-netease-control:disabled { opacity: 0.45; cursor: default; }',
-          '.dsh-netease-title-row { display: flex; align-items: center; gap: 3px; width: fit-content; max-width: 100%; }',
-          '.dsh-netease-title-row .dsh-netease-control { flex: 0 0 18px; width: 18px; height: 18px; opacity: 0; }',
-          '.dsh-netease-title-row .dsh-netease-control svg { width: 13px; height: 13px; }',
-          '.dsh-netease-title-row:hover .dsh-netease-control,',
-          '.dsh-netease-title-row .dsh-netease-control:focus-visible { opacity: 1; }',
+          '.dsh-netease-lyric-group { display: flex; align-items: center; gap: 6px; min-width: 0; }',
+          '.dsh-netease-lyric-group > .dsh-netease-control {',
+          '  flex: 0 0 24px; width: 24px; height: 24px; border-radius: 6px;',
+          '  opacity: 0; transition: opacity 140ms ease;',
+          '}',
+          '.dsh-netease-lyric-group > .dsh-netease-control svg { width: 15px; height: 15px; }',
+          '.dsh-netease-player:hover .dsh-netease-lyric-group > .dsh-netease-control,',
+          '.dsh-netease-lyric-group > .dsh-netease-control:focus-visible { opacity: 1; }',
+          '.dsh-netease-lyric-group > .dsh-netease-control:hover { color: var(--dsw-alias-label-primary); }',
           '.dsh-netease-lyrics {',
           '  width: 21rem; min-width: 0; overflow: hidden;',
           '  color: var(--dsw-alias-label-secondary); font-size: 16px; line-height: 24px;',
@@ -440,13 +444,17 @@ window.__ModuleLoader__.load({
           '  animation: dsh-netease-lyrics-slide 180ms ease-out both;',
           '}',
           '@keyframes dsh-netease-lyrics-slide { from { transform: translateY(4px); opacity: 0; } }',
-          '@media (prefers-reduced-motion: reduce) { .dsh-netease-line-current { animation: none; } }',
+          '@media (prefers-reduced-motion: reduce) {',
+          '  .dsh-netease-line-current { animation: none; }',
+          '  .dsh-netease-lyric-group > .dsh-netease-control { transition: none; }',
+          '}',
           '@media (max-width: 720px) {',
           '  .dsh-netease-player { gap: 6px; padding-inline: 5px; }',
           '  .dsh-netease-drag { flex-basis: 18px; margin-inline-end: -6px; padding-inline-end: 2px; }',
           '  .dsh-netease-track { gap: 4px; }',
           '  .dsh-netease-artwork { flex-basis: 24px; height: 24px; }',
           '  .dsh-netease-control { width: 24px; }',
+          '  .dsh-netease-lyric-group { gap: 4px; }',
           '}',
         ].join('\n')
         ctx.effect(() => {
