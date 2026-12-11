@@ -6,7 +6,7 @@ Shows the cover, title, artist, playback controls, and synchronized NetEase Musi
 
 Track details appear on the left, followed by previous, play or pause, next, and heart. The right side shows the current lyric in larger type. Hover over truncated text to read it in full. Hover over the cover, title, or artist and drag the six-dot handle next to the cover to move the entire player horizontally. Its position is saved when you release it.
 
-Hover over the player and click the share icon to the right of the lyrics to copy the title, artist, and NetEase Music song link.
+Hover over the cover, title, or artist and click the share icon next to the title to copy the title, artist, and NetEase Music song link.
 
 ## Requirements
 
