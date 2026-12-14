@@ -256,8 +256,8 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: route,
-    async handler(req, res) {
-      if (ctx.connection.admit(req).peer?.principal.kind !== 'owner' || req.headers['x-dsh-netease-lyrics'] !== '1') {
+    async handler(req, res, peer) {
+      if (peer?.principal.kind !== 'owner' || req.headers['x-dsh-netease-lyrics'] !== '1') {
         return send(res, 403, { error: 'forbidden' })
       }
       if (req.method === 'POST') return perform(req, res)
